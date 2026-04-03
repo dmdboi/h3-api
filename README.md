@@ -4,7 +4,7 @@ A Cloudflare Worker API that converts latitude/longitude coordinates to [H3 hexa
 
 ## What it does
 
-Accepts a POST request with lat/lng coordinates and returns the corresponding H3 cell ID at resolution 14.
+Accepts a POST request with lat/lng coordinates and returns the corresponding H3 cell ID. Optionally accepts a resolution (1-15, default: 10).
 
 ## Deploy
 
@@ -18,9 +18,15 @@ npx wrangler deploy
 ### Request
 
 ```bash
+# With default resolution (10)
 curl -X POST https://your-worker.your-subdomain.workers.dev \
   -H "Content-Type: application/json" \
   -d '{"lat": 37.7749, "lng": -122.4194}'
+
+# With custom resolution
+curl -X POST https://your-worker.your-subdomain.workers.dev \
+  -H "Content-Type: application/json" \
+  -d '{"lat": 37.7749, "lng": -122.4194, "resolution": 7}'
 ```
 
 ### Success Response (200)
@@ -32,7 +38,7 @@ curl -X POST https://your-worker.your-subdomain.workers.dev \
     "h3": "8a283082dcb7fff",
     "lat": 37.7749,
     "lng": -122.4194,
-    "resolution": 14
+    "resolution": 10
   }
 }
 ```
@@ -58,3 +64,4 @@ npm test         # Run tests
 
 - `lat`: number between -90 and 90 (required)
 - `lng`: number between -180 and 180 (required)
+- `resolution`: number between 1 and 15 (optional, default: 10)

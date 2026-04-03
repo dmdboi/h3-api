@@ -1,89 +1,60 @@
 import { latLngToCell } from 'h3-js';
 import { z } from 'zod';
 
-const requestSchema = z.object({
+const schema = z.object({
 	lat: z.number().min(-90).max(90),
 	lng: z.number().min(-180).max(180),
+	resolution: z.number().min(1).max(15).default(10),
 });
 
-type RequestBody = z.infer<typeof requestSchema>;
-
-interface SuccessResponse {
-	success: true;
-	data: {
-		h3: string;
-		lat: number;
-		lng: number;
-		resolution: number;
-	};
-}
-
-interface ErrorResponse {
-	success: false;
-	error: string;
-	details?: string[];
-}
-
 export default {
-	async fetch(request, env, ctx): Promise<Response> {
-		// Only accept POST requests
+	async fetch(request, _env, _ctx): Promise<Response> {
 		if (request.method !== 'POST') {
-			const errorResponse: ErrorResponse = {
-				success: false,
-				error: 'Method not allowed. Use POST.',
-			};
-			return Response.json(errorResponse, {
-				status: 405,
-				headers: { Allow: 'POST' },
-			});
+			return Response.json(
+				{ success: false, error: 'Method not allowed. Use POST.' },
+				{ status: 405, headers: { Allow: 'POST' } }
+			);
 		}
 
 		let body: unknown;
 		try {
 			body = await request.json();
-		} catch (e) {
-			const errorResponse: ErrorResponse = {
-				success: false,
-				error: 'Invalid JSON in request body',
-			};
-			return Response.json(errorResponse, { status: 400 });
+		} catch {
+			return Response.json(
+				{ success: false, error: 'Invalid JSON in request body' },
+				{ status: 400 }
+			);
 		}
 
-		const result = requestSchema.safeParse(body);
+		const result = schema.safeParse(body);
 		if (!result.success) {
-			const errorResponse: ErrorResponse = {
-				success: false,
-				error: 'Validation failed',
-				details: result.error.issues.map((issue) => issue.message),
-			};
-			return Response.json(errorResponse, { status: 400 });
+			return Response.json(
+				{
+					success: false,
+					error: 'Validation failed',
+					details: result.error.issues.map((i) => i.message),
+				},
+				{ status: 400 }
+			);
 		}
 
-		const { lat, lng } = result.data;
-		const resolution = 14;
+		const { lat, lng, resolution } = result.data;
 
 		try {
 			const h3 = latLngToCell(lat, lng, resolution);
-
-			const successResponse: SuccessResponse = {
+			return Response.json({
 				success: true,
-				data: {
-					h3,
-					lat,
-					lng,
-					resolution,
-				},
-			};
-
-			return Response.json(successResponse);
+				data: { h3, lat, lng, resolution },
+			});
 		} catch (e) {
-			const errorMessage = e instanceof Error ? e.message : 'Unknown error';
-			const errorResponse: ErrorResponse = {
-				success: false,
-				error: 'Failed to convert lat/lng to H3 cell',
-				details: [errorMessage],
-			};
-			return Response.json(errorResponse, { status: 500 });
+			return Response.json(
+				{
+					success: false,
+					error: 'Failed to convert lat/lng to H3 cell',
+					details: [e instanceof Error ? e.message : 'Unknown error'],
+				},
+				{ status: 500 }
+			);
 		}
 	},
 } satisfies ExportedHandler<Env>;
