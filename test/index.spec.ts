@@ -11,19 +11,230 @@ import worker from "../src/index";
 // `Request` to pass to `worker.fetch()`.
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 
-describe("Hello World worker", () => {
-	it("responds with Hello World! (unit style)", async () => {
-		const request = new IncomingRequest("http://example.com");
-		// Create an empty context to pass to `worker.fetch()`.
-		const ctx = createExecutionContext();
-		const response = await worker.fetch(request, env, ctx);
-		// Wait for all `Promise`s passed to `ctx.waitUntil()` to settle before running test assertions
-		await waitOnExecutionContext(ctx);
-		expect(await response.text()).toMatchInlineSnapshot(`"Hello World!"`);
+describe("H3 API Worker", () => {
+	describe("POST /", () => {
+		it("returns H3 cell for valid lat/lng", async () => {
+			const request = new IncomingRequest("http://example.com", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ lat: 37.7749, lng: -122.4194 }),
+			});
+			const ctx = createExecutionContext();
+			const response = await worker.fetch(request, env, ctx);
+			await waitOnExecutionContext(ctx);
+
+			expect(response.status).toBe(200);
+			const json = await response.json() as { success: boolean; data: { h3: string; lat: number; lng: number; resolution: number } };
+			expect(json.success).toBe(true);
+			expect(json.data.h3).toBeDefined();
+			expect(typeof json.data.h3).toBe("string");
+			expect(json.data.lat).toBe(37.7749);
+			expect(json.data.lng).toBe(-122.4194);
+			expect(json.data.resolution).toBe(14);
+		});
+
+		it("returns error for lat out of range (> 90)", async () => {
+			const request = new IncomingRequest("http://example.com", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ lat: 100, lng: -122.4194 }),
+			});
+			const ctx = createExecutionContext();
+			const response = await worker.fetch(request, env, ctx);
+			await waitOnExecutionContext(ctx);
+
+			expect(response.status).toBe(400);
+			const json = await response.json() as { success: boolean; error: string };
+			expect(json.success).toBe(false);
+			expect(json.error).toBe("Validation failed");
+		});
+
+		it("returns error for lat out of range (< -90)", async () => {
+			const request = new IncomingRequest("http://example.com", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ lat: -100, lng: -122.4194 }),
+			});
+			const ctx = createExecutionContext();
+			const response = await worker.fetch(request, env, ctx);
+			await waitOnExecutionContext(ctx);
+
+			expect(response.status).toBe(400);
+			const json = await response.json() as { success: boolean; error: string };
+			expect(json.success).toBe(false);
+			expect(json.error).toBe("Validation failed");
+		});
+
+		it("returns error for lng out of range (> 180)", async () => {
+			const request = new IncomingRequest("http://example.com", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ lat: 37.7749, lng: 200 }),
+			});
+			const ctx = createExecutionContext();
+			const response = await worker.fetch(request, env, ctx);
+			await waitOnExecutionContext(ctx);
+
+			expect(response.status).toBe(400);
+			const json = await response.json() as { success: boolean; error: string };
+			expect(json.success).toBe(false);
+			expect(json.error).toBe("Validation failed");
+		});
+
+		it("returns error for lng out of range (< -180)", async () => {
+			const request = new IncomingRequest("http://example.com", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ lat: 37.7749, lng: -200 }),
+			});
+			const ctx = createExecutionContext();
+			const response = await worker.fetch(request, env, ctx);
+			await waitOnExecutionContext(ctx);
+
+			expect(response.status).toBe(400);
+			const json = await response.json() as { success: boolean; error: string };
+			expect(json.success).toBe(false);
+			expect(json.error).toBe("Validation failed");
+		});
+
+		it("returns error for missing lat", async () => {
+			const request = new IncomingRequest("http://example.com", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ lng: -122.4194 }),
+			});
+			const ctx = createExecutionContext();
+			const response = await worker.fetch(request, env, ctx);
+			await waitOnExecutionContext(ctx);
+
+			expect(response.status).toBe(400);
+			const json = await response.json() as { success: boolean; error: string };
+			expect(json.success).toBe(false);
+			expect(json.error).toBe("Validation failed");
+		});
+
+		it("returns error for missing lng", async () => {
+			const request = new IncomingRequest("http://example.com", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ lat: 37.7749 }),
+			});
+			const ctx = createExecutionContext();
+			const response = await worker.fetch(request, env, ctx);
+			await waitOnExecutionContext(ctx);
+
+			expect(response.status).toBe(400);
+			const json = await response.json() as { success: boolean; error: string };
+			expect(json.success).toBe(false);
+			expect(json.error).toBe("Validation failed");
+		});
+
+		it("returns error for non-numeric lat", async () => {
+			const request = new IncomingRequest("http://example.com", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ lat: "37.7749", lng: -122.4194 }),
+			});
+			const ctx = createExecutionContext();
+			const response = await worker.fetch(request, env, ctx);
+			await waitOnExecutionContext(ctx);
+
+			expect(response.status).toBe(400);
+			const json = await response.json() as { success: boolean; error: string };
+			expect(json.success).toBe(false);
+			expect(json.error).toBe("Validation failed");
+		});
+
+		it("returns error for non-numeric lng", async () => {
+			const request = new IncomingRequest("http://example.com", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ lat: 37.7749, lng: "-122.4194" }),
+			});
+			const ctx = createExecutionContext();
+			const response = await worker.fetch(request, env, ctx);
+			await waitOnExecutionContext(ctx);
+
+			expect(response.status).toBe(400);
+			const json = await response.json() as { success: boolean; error: string };
+			expect(json.success).toBe(false);
+			expect(json.error).toBe("Validation failed");
+		});
+
+		it("returns error for invalid JSON", async () => {
+			const request = new IncomingRequest("http://example.com", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: "not valid json",
+			});
+			const ctx = createExecutionContext();
+			const response = await worker.fetch(request, env, ctx);
+			await waitOnExecutionContext(ctx);
+
+			expect(response.status).toBe(400);
+			const json = await response.json() as { success: boolean; error: string };
+			expect(json.success).toBe(false);
+			expect(json.error).toBe("Invalid JSON in request body");
+		});
+
+		it("returns error for NaN values", async () => {
+			const request = new IncomingRequest("http://example.com", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ lat: NaN, lng: -122.4194 }),
+			});
+			const ctx = createExecutionContext();
+			const response = await worker.fetch(request, env, ctx);
+			await waitOnExecutionContext(ctx);
+
+			expect(response.status).toBe(400);
+			const json = await response.json() as { success: boolean; error: string };
+			expect(json.success).toBe(false);
+			expect(json.error).toBe("Validation failed");
+		});
 	});
 
-	it("responds with Hello World! (integration style)", async () => {
-		const response = await SELF.fetch("https://example.com");
-		expect(await response.text()).toMatchInlineSnapshot(`"Hello World!"`);
+	describe("Method validation", () => {
+		it("returns 405 for GET request", async () => {
+			const request = new IncomingRequest("http://example.com", {
+				method: "GET",
+			});
+			const ctx = createExecutionContext();
+			const response = await worker.fetch(request, env, ctx);
+			await waitOnExecutionContext(ctx);
+
+			expect(response.status).toBe(405);
+			const json = await response.json() as { success: boolean; error: string };
+			expect(json.success).toBe(false);
+			expect(json.error).toBe("Method not allowed. Use POST.");
+		});
+
+		it("returns 405 for PUT request", async () => {
+			const request = new IncomingRequest("http://example.com", {
+				method: "PUT",
+			});
+			const ctx = createExecutionContext();
+			const response = await worker.fetch(request, env, ctx);
+			await waitOnExecutionContext(ctx);
+
+			expect(response.status).toBe(405);
+			const json = await response.json() as { success: boolean; error: string };
+			expect(json.success).toBe(false);
+			expect(json.error).toBe("Method not allowed. Use POST.");
+		});
+
+		it("returns 405 for DELETE request", async () => {
+			const request = new IncomingRequest("http://example.com", {
+				method: "DELETE",
+			});
+			const ctx = createExecutionContext();
+			const response = await worker.fetch(request, env, ctx);
+			await waitOnExecutionContext(ctx);
+
+			expect(response.status).toBe(405);
+			const json = await response.json() as { success: boolean; error: string };
+			expect(json.success).toBe(false);
+			expect(json.error).toBe("Method not allowed. Use POST.");
+		});
 	});
 });
